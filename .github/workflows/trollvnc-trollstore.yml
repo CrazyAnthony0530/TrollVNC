@@ -26,9 +26,13 @@ jobs:
         run: |
           set -eo pipefail
           test "$(git rev-parse HEAD)" = 17c37b2ff1797b158604d16111a682e84390503d
-          test -d /Applications/Xcode_16.2.app
-          sudo xcode-select --switch /Applications/Xcode_16.2.app/Contents/Developer
+          test -d /Applications/Xcode_16.4.app
+          sudo xcode-select --switch /Applications/Xcode_16.4.app/Contents/Developer
           xcodebuild -version
+          xcrun simctl list runtimes
+          for ui in Main LaunchScreen; do
+            xcrun ibtool --compile "$RUNNER_TEMP/$ui.storyboardc" --target-device iphone --minimum-deployment-target 14.0 "app/TrollVNC/TrollVNC/Base.lproj/$ui.storyboard"
+          done
           command -v xcbeautify || brew install xcbeautify
           command -v 7z || brew install p7zip
           brew install make ldid-procursus
@@ -59,7 +63,13 @@ jobs:
           source devkit/bootstrap.sh
           test "$THEOS" = "$GITHUB_WORKSPACE/theos-roothide"
           test "$THEBOOTSTRAP" = 1
-          gmake clean package
+          log="$RUNNER_TEMP/trollvnc-build.log"
+          if ! gmake clean package TARGET_XCPRETTY= >"$log" 2>&1; then
+            grep -iE 'error:|fatal:|failed|cannot find|not found|BUILD FAILED' "$log" | cut -c1-450 | tail -60 || true
+            tail -70 "$log" | cut -c1-450
+            exit 1
+          fi
+          tail -12 "$log" | cut -c1-250
       - name: Check bundle and write digest
         shell: bash
         run: |
