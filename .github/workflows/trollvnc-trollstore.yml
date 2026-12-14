@@ -83,7 +83,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.82flex.TrollVNCApp
           for part in TrollVNC trollvncserver trollvncmanager; do
             test -x "$app/$part"
-            xcrun lipo -verify_arch arm64 "$app/$part"
+            xcrun lipo "$app/$part" -archs
+            xcrun lipo "$app/$part" -verify_arch arm64
           done
           cd packages
           shasum -a 256 ./*.tipa | tee SHA256SUMS
