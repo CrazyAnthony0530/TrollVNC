@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   bootstrap:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       FINALPACKAGE: "1"
@@ -29,7 +29,11 @@ jobs:
           test -d /Applications/Xcode_16.2.app
           sudo xcode-select --switch /Applications/Xcode_16.2.app/Contents/Developer
           xcodebuild -version
-          brew install xcbeautify ldid-procursus p7zip make
+          command -v xcbeautify || brew install xcbeautify
+          command -v 7z || brew install p7zip
+          brew install make ldid-procursus
+          command -v ldid
+          command -v gmake
       - name: Check out the toolchain
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
