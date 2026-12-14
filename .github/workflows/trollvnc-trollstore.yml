@@ -1,0 +1,86 @@
+name: Build TrollVNC for TrollStore
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      FINALPACKAGE: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+    steps:
+      - name: Check out the upstream v3.2-272 source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: owngoal-dev/TrollVNC
+          ref: 17c37b2ff1797b158604d16111a682e84390503d
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -eo pipefail
+          test "$(git rev-parse HEAD)" = 17c37b2ff1797b158604d16111a682e84390503d
+          test -d /Applications/Xcode_16.2.app
+          sudo xcode-select --switch /Applications/Xcode_16.2.app/Contents/Developer
+          xcodebuild -version
+          brew install xcbeautify ldid-procursus p7zip make
+      - name: Check out the toolchain
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: roothide/theos
+          ref: 2a9e8847f54822c242f7efed039b632a9f92152c
+          path: theos-roothide
+          submodules: recursive
+          persist-credentials: false
+      - name: Install SDKs
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          export THEOS="$GITHUB_WORKSPACE/theos-roothide"
+          cd "$THEOS"
+          ./bin/install-sdk iPhoneOS16.5
+          ./bin/install-sdk iPhoneOS14.5
+      - name: Build the standalone application
+        shell: bash
+        run: |
+          set -eo pipefail
+          source devkit/bootstrap.sh
+          test "$THEOS" = "$GITHUB_WORKSPACE/theos-roothide"
+          test "$THEBOOTSTRAP" = 1
+          gmake clean package
+      - name: Check bundle and write digest
+        shell: bash
+        run: |
+          set -eo pipefail
+          files=(packages/*.tipa)
+          test "${#files[@]}" -eq 1 && test -s "${files[0]}" || exit 1
+          unzip -tq "${files[0]}"
+          tmp="$(mktemp -d)"
+          unzip -qq "${files[0]}" -d "$tmp"
+          app="$tmp/Payload/TrollVNC.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.82flex.TrollVNCApp
+          for part in TrollVNC trollvncserver trollvncmanager; do
+            test -x "$app/$part"
+            xcrun lipo -verify_arch arm64 "$app/$part"
+          done
+          cd packages
+          shasum -a 256 ./*.tipa | tee SHA256SUMS
+      - name: Keep build for one day
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: TrollVNC-TrollStore-3.2-272
+          path: |
+            packages/*.tipa
+            packages/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
